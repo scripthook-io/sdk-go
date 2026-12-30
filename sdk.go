@@ -14,6 +14,7 @@ package sdk
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,10 +77,21 @@ func writeOutput(v any, r *Response) error {
 	if outCalled {
 		return ErrOutputCalled
 	}
+	// Build everything first: a call that fails here (a []byte body with a
+	// Response, a value encoding/json rejects) hasn't used up the one output.
+	b, err := serializeOutput(v, r)
+	if err != nil {
+		return err
+	}
 	outCalled = true
+	_, err = os.Stdout.Write(b)
+	return err
+}
+
+func serializeOutput(v any, r *Response) ([]byte, error) {
 	if r != nil {
 		if _, isBytes := v.([]byte); isBytes {
-			return errors.New("sdk: OutputWithResponse takes a string or JSON value, not []byte")
+			return nil, errors.New("sdk: OutputWithResponse takes a string or JSON value, not []byte")
 		}
 		env := map[string]any{"body": v}
 		if r.Status != 0 {
@@ -89,21 +101,29 @@ func writeOutput(v any, r *Response) error {
 			env["headers"] = r.Headers
 		}
 		// The webhook server unwraps {"$scripthook": {status, headers, body}}.
-		return json.NewEncoder(os.Stdout).Encode(map[string]any{"$scripthook": env})
+		return encodeJSON(map[string]any{"$scripthook": env})
 	}
 	switch b := v.(type) {
 	case []byte:
-		_, err := os.Stdout.Write(b)
-		return err
+		return b, nil
 	case string:
 		if !strings.HasSuffix(b, "\n") {
 			b += "\n"
 		}
-		_, err := io.WriteString(os.Stdout, b)
-		return err
+		return []byte(b), nil
 	default:
-		return json.NewEncoder(os.Stdout).Encode(v) // Encode appends a newline
+		return encodeJSON(v)
 	}
+}
+
+// encodeJSON matches json.Encoder (HTML-escaped, trailing newline) but returns
+// the bytes, so nothing is written when encoding fails.
+func encodeJSON(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(v); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // Log, Warn, Error write a diagnostic line to stderr (never stdout).

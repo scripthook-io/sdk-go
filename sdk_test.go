@@ -97,6 +97,18 @@ func TestOutputWithResponse(t *testing.T) {
 	}
 }
 
+func TestFailedOutputLeavesOutputUsable(t *testing.T) {
+	var errBytes, errJSON, errOK error
+	out, _ := capture(t, func() {
+		errBytes = OutputWithResponse([]byte("x"), Response{Status: 200})
+		errJSON = Output(map[string]any{"c": make(chan int)})
+		errOK = Output("ok")
+	})
+	if errBytes == nil || errJSON == nil || errOK != nil || out != "ok\n" {
+		t.Errorf("bytes err=%v, json err=%v, then err=%v and wrote %q", errBytes, errJSON, errOK, out)
+	}
+}
+
 func TestLogPrefixesEveryLine(t *testing.T) {
 	_, logs := capture(t, func() {
 		Log("one\ntwo")
