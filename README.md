@@ -31,8 +31,9 @@ echo '{"n": 21}' | go run .
 
 ## Install
 
-On ScriptHook there's nothing to install: every build gets this package from the platform. To
-build or run a function on your own machine:
+On ScriptHook there's nothing to install: the build adds this package from your import, like any
+dependency. To build or
+run a function on your own machine:
 
 ```bash
 go get scripthook.io/sdk
